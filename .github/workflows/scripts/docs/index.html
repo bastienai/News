@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>每日新闻看板 · Google Actualités</title>
+  <style>
+    :root { --bg:#f6f7f9; --card:#fff; --text:#18181b; --muted:#64748b; --primary:#2563eb; --border:#e2e8f0; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); }
+    header { background:var(--card); border-bottom:1px solid var(--border); padding:16px 20px; position:sticky; top:0; z-index:10; }
+    .wrap { max-width:1100px; margin:0 auto; }
+    h1 { margin:0 0 6px; font-size:20px; }
+    .meta { color:var(--muted); font-size:13px; }
+    .controls { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0 12px; align-items:center; }
+    input[type="search"] { flex:1; min-width:220px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:14px; }
+    label.toggle { font-size:13px; color:var(--muted); display:flex; align-items:center; gap:6px; cursor:pointer; }
+    .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+    .tab { border:1px solid var(--border); background:#fff; padding:6px 12px; border-radius:999px; font-size:13px; cursor:pointer; }
+    .tab.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:14px; padding-bottom:40px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:8px; }
+    .badges { display:flex; flex-wrap:wrap; gap:6px; font-size:11px; }
+    .badge { background:#eef2ff; color:#3730a3; padding:2px 8px; border-radius:6px; }
+    .badge.fr { background:#ecfdf5; color:#065f46; }
+    .card h3 { margin:0; font-size:15px; line-height:1.4; }
+    .card p { margin:0; font-size:13px; color:#334155; line-height:1.5; flex:1; }
+    .card a { font-size:12px; color:var(--primary); text-decoration:none; font-weight:500; }
+    .empty { text-align:center; color:var(--muted); padding:40px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>每日新闻看板 · Google Actualités</h1>
+      <div class="meta" id="meta">正在加载最新数据...</div>
+    </div>
+  </header>
+
+  <main class="wrap" style="padding: 0 20px;">
+    <div class="controls">
+      <input type="search" id="search" placeholder="输入地区或关键词筛选（如 Nice、AI、Dune、CAC40）..." />
+      <label class="toggle">
+        <input type="checkbox" id="onlyTranslated" />
+        仅看非中/英/法语（已译法语）
+      </label>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" style="display:none;">没有匹配的新闻条目。</div>
+  </main>
+
+  <script>
+    let allItems = [];
+    let currentCategory = "全部主题";
+
+    async function init() {
+      try {
+        const res = await fetch("./data/latest.json?t=" + Date.now());
+        const data = await res.json();
+        allItems = data.items || [];
+        const dt = new Date(data.updated_at).toLocaleString();
+        document.getElementById("meta").textContent = `最后更新：${dt} · 共 ${allItems.length} 条新闻`;
+        renderTabs(["全部主题", ...(data.categories || [])]);
+        render();
+      } catch (e) {
+        document.getElementById("meta").textContent = "加载数据失败，请确认已运行 GitHub Actions 生成 docs/data/latest.json";
+      }
+    }
+
+    function renderTabs(categories) {
+      const container = document.getElementById("tabs");
+      container.innerHTML = "";
+      categories.forEach(cat => {
+        const btn = document.createElement("button");
+        btn.className = "tab" + (cat === currentCategory ? " active" : "");
+        btn.textContent = cat;
+        btn.onclick = () => {
+          currentCategory = cat;
+          document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+          btn.classList.add("active");
+          render();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function render() {
+      const q = document.getElementById("search").value.trim().toLowerCase();
+      const onlyTr = document.getElementById("onlyTranslated").checked;
+      const filtered = allItems.filter(item => {
+        if (currentCategory !== "全部主题" && item.category !== currentCategory) return false;
+        if (onlyTr && !item.translated_to_fr) return false;
+        if (q) {
+          const hay = `${item.title} ${item.summary} ${item.category} ${item.source_name}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const grid = document.getElementById("grid");
+      const empty = document.getElementById("empty");
+      grid.innerHTML = "";
+      if (!filtered.length) {
+        empty.style.display = "block";
+        return;
+      }
+      empty.style.display = "none";
+
+      filtered.forEach(item => {
+        const card = document.createElement("article");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="badges">
+            <span class="badge">${item.category}</span>
+            <span class="badge">${(item.original_lang || "fr").toUpperCase()}</span>
+            ${item.translated_to_fr ? '<span class="badge fr">已译法语</span>' : ""}
+          </div>
+          <h3>${item.title}</h3>
+          <p>${item.summary}</p>
+          <a href="${item.source_url}" target="_blank" rel="noopener noreferrer">来源：${item.source_name} ↗</a>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    document.getElementById("search").addEventListener("input", render);
+    document.getElementById("onlyTranslated").addEventListener("change", render);
+    init();
+  </script>
+</body>
+</html>
