@@ -1,0 +1,15 @@
+# Render Blueprint —— 一键部署到 Render 免费套餐
+# 用法：把本仓库推到 GitHub 后，在 Render 选择 "New > Blueprint" 并指向该仓库
+services:
+  - type: web
+    name: linguaflow
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: NODE_ENV
+        value: production
